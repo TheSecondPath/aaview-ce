@@ -9,6 +9,15 @@ The process is Bluetooth handshake -> nudge to Wi-Fi access point for the sessio
 A small program on the head unit, started from the USB stick, shows the phone's screen, plays its sound and sends back touches, keys and the
 cabin microphone. 
 
+# velosterAA - Carplay Mode (Alpha builds)
+
+Currently working to add carplay by incorporating [MockMFI](https://github.com/ThinkifyAI/MockMFI) into the project. 
+This part can stop working at any moment if Apple revokes the certificate and will stop working when the cert expires.
+
+These are very experimental and have minimal testing as I don't own an apple device for testing it properly, so use at your own risk.
+I will do my best to make these functional but at this stage I rely on volunteers for testing real use of it.
+
+
 ## Features
 
 - Wireless Android Auto on the car's own screen without any additional APK and only minimal hardware additions.
