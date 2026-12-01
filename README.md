@@ -17,6 +17,31 @@ This part can stop working at any moment if Apple revokes the certificate and wi
 These are very experimental and have minimal testing as I don't own an apple device for testing it properly, so use at your own risk.
 I will do my best to make these functional but at this stage I rely on volunteers for testing real use of it.
 
+```mermaid
+flowchart TD
+  subgraph Phone
+    A[Android Auto]
+  end
+  subgraph Headunit
+    D[AAView]
+    E[matmessage]
+  end
+  subgraph Pi Receiver
+    B[Android Auto]
+    C[USB Gadget
+    RAM partition]
+  end
+
+  C
+  A -->|Data| B
+  B -->|Inputs| A
+  B -->|video,audio| C
+  C -->|inputs| B
+  C -->|audio, video| D
+  D --->|inputs| C
+  E -->|buttons,lights,signals| C
+```
+
 
 ## Features
 
