@@ -24,22 +24,20 @@ flowchart TD
   end
   subgraph Headunit
     D[AAView]
-    E[matmessage]
+    E[MatMessage]
   end
-  subgraph Pi Receiver
-    B[Android Auto]
-    C[USB Gadget
-    RAM partition]
+  subgraph Pi[Pi Receiver]
+    B[aarecvd<br/>Android Auto receiver]
+    C[USB gadget<br/>RAM-backed raw drive]
   end
 
-  C
-  A -->|Data| B
-  B -->|Inputs| A
-  B -->|video,audio| C
-  C -->|inputs| B
-  C -->|audio, video| D
-  D --->|inputs| C
-  E -->|buttons,lights,signals| C
+  A -->|video, audio| B
+  B -->|touches, keys, microphone| A
+  B -->|video, audio| C
+  C -->|touches, keys, microphone| B
+  C -->|video, audio| D
+  D -->|touches, keys, microphone| C
+  E -->|keys, lights, call events| D
 ```
 
 
