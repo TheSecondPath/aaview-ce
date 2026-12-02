@@ -30,7 +30,11 @@ sleep)
     exit 0 ;;
 nmcli)
     A="$*"
+    case " $A " in
+    *" 802-11-wireless.channel 0 "*) echo "Error: '0' is not a valid channel." >&2; exit 2 ;;   # as NetworkManager 1.52
+    esac
     case "$A" in
+    "con delete aa-ap") rm -f "$FAKE/have_ap" ;;
     "-t -f UUID,TYPE con show") cat "$FAKE/profiles" 2>/dev/null ;;
     "-t con show") sed 's/^\([^:]*\):.*/name-\1:\1:802-11-wireless:/' "$FAKE/profiles" 2>/dev/null
         [ -f "$FAKE/have_ap" ] && echo "aa-ap:u-ap:802-11-wireless:uap0" ;;
@@ -122,7 +126,8 @@ not_called "con modify --temporary"
 not_called "scan"
 called "iw dev wlan0 interface add uap0 type __ap"
 count "^iw dev wlan0 interface add uap0" 2 calls
-count "^nmcli con add type wifi ifname uap0 .*band bg 802-11-wireless.channel 0 " 1 calls
+count "^nmcli con add type wifi ifname uap0 .*band bg 802-11-wireless.powersave 2 " 2 calls   # no channel: NetworkManager picks; made afresh on each start
+not_called "802-11-wireless.channel 0"
 said "^<6>settings: home Wi-Fi off .*log level info"
 said "^<6>AP VeloAA up on channel 6 \(picked by NetworkManager\)"
 not_said "^<4>"                                             # the missing file is aarecvd's to report
@@ -351,7 +356,7 @@ echo "== home Wi-Fi off, the chip can use 5 GHz: NetworkManager picks a 5 GHz ch
 new_case five; rm "$FAKE/have_ap"
 printf '\t\tFrequencies:\n\t\t\t* 2437.0 MHz [6] (20.0 dBm)\n\t\t\t* 5180.0 MHz [36] (20.0 dBm)\n' > "$FAKE/iwlist"
 run
-count "^nmcli con add type wifi ifname uap0 .*band a 802-11-wireless.channel 0 " 1 calls
+count "^nmcli con add type wifi ifname uap0 .*band a 802-11-wireless.powersave 2 " 1 calls
 said "^<6>AP VeloAA up on channel .* \(picked by NetworkManager\)"
 
 echo "== home Wi-Fi off, 5 GHz listed but not usable here: NetworkManager picks a 2.4 GHz channel"
@@ -362,8 +367,17 @@ for flag in "(no IR)" "(disabled)"; do
         *) printf '\t\t\t* 5180 MHz [36] %s\n' "$flag" > "$FAKE/iwlist" ;;
     esac
     run
-    count "^nmcli con add type wifi ifname uap0 .*band bg 802-11-wireless.channel 0 " 1 calls
+    count "^nmcli con add type wifi ifname uap0 .*band bg 802-11-wireless.powersave 2 " 1 calls
 done
+
+echo "== home Wi-Fi off with the AP profile already there (from an earlier start on a channel): made afresh, no channel"
+new_case remake
+run
+called "nmcli con delete aa-ap"
+count "^nmcli con add type wifi ifname uap0 .*band bg 802-11-wireless.powersave 2 " 1 calls
+not_called "con modify aa-ap"
+not_called "802-11-wireless.channel 0"
+said "^<6>AP VeloAA up on channel 6 \(picked by NetworkManager\)"
 
 echo "== home on 5 GHz: the AP follows it there with the band changed too"
 new_case follow5
