@@ -1,6 +1,7 @@
 #!/bin/sh
 # install.sh: set a Raspberry Pi up as the car's Android Auto receiver.
-# For a Pi Zero 2 W with Raspberry Pi OS Lite (64-bit, trixie; NetworkManager is needed). Run on the Pi, from this folder:
+# For a Pi Zero 2 W with Raspberry Pi OS Lite (64-bit, bookworm or trixie; NetworkManager is needed). Run on the Pi,
+# from this folder:
 #
 #   sudo sh install.sh              the release build: the phone's access point (aa-ap), the receiver (aarecvd:
 #                                   aarecvd.service has the phone's session, veloaa-aa its Bluetooth start-up)

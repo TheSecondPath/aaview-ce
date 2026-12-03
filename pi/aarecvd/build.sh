@@ -1,12 +1,14 @@
 #!/usr/bin/env bash
 # Builds aarecvd inside Docker and, on request, runs the desk tests. The build images are
-# veloaa-aarecvd-build:amd64 / :arm64 (docker/Dockerfile.build), layered on the aasdk build images
-# veloaa-aasdk-build:<arch> (docker/aasdk/Dockerfile, aasdk at a fixed commit in /opt/aasdk). Both are made here
-# when they are missing. Results go to pi/aarecvd/out/, which is not in git.
+# veloaa-aarecvd-build:<arch>-<debian> (docker/Dockerfile.build), layered on the aasdk build images
+# veloaa-aasdk-build:<arch>-<debian> (docker/aasdk/Dockerfile, aasdk at a fixed commit in /opt/aasdk). Both are made
+# here when they are missing. Results go to pi/aarecvd/out/, which is not in git.
+# DEBIAN (default bookworm) is the Debian release built on. The Pi binary then needs at most that release's glibc
+# (bookworm: 2.36) and so runs on Raspberry Pi OS bookworm and on later ones such as trixie.
 #
 #   ./build.sh                 amd64 (for the desk tests) and the static arm64 binary for the Pi
-#   ./build.sh amd64           out/aarecvd-amd64, dynamic, runs inside veloaa-aarecvd-build:amd64
-#   ./build.sh arm64           out/aarecvd-arm64, static except for glibc; copy it to the Pi as is
+#   ./build.sh amd64           out/aarecvd-amd64, dynamic, runs inside veloaa-aarecvd-build:amd64-<debian>
+#   ./build.sh arm64           out/aarecvd-arm64, static but for glibc (at most GLIBC_MAX) and libsystemd
 #   ./build.sh test            builds amd64, then runs test/aarecvd_selftest.py (the session) in the amd64 image
 #   ./build.sh bttest          builds amd64, then runs test/aarecvd_bt_selftest.py (--bt-only against a pretend
 #                              BlueZ on a private D-Bus) in the amd64 image
@@ -28,44 +30,62 @@ HERE="$(cd "$(dirname "$0")" && pwd)"
 PI="$(cd "$HERE/.." && pwd)"            # pi, mounted as /work; the tests read veloaa.txt.example there
 mkdir -p "$HERE/out"
 JOBS="${JOBS:-8}"
+DEBIAN="${DEBIAN:-bookworm}"
+GLIBC_MAX="${GLIBC_MAX:-2.36}"          # the newest glibc symbol version the Pi binary may need (bookworm's)
 
-aasdk_image() {   # arch [again]: make veloaa-aasdk-build:<arch> if it is missing, or always with "again"
+aasdk_image() {   # arch [again]: make veloaa-aasdk-build:<arch>-<debian> if it is missing, or always with "again"
   local arch=$1 again=${2:-}
-  if [ -n "$again" ] || ! docker image inspect "veloaa-aasdk-build:$arch" > /dev/null 2>&1; then
-    (cd "$HERE/docker/aasdk" && docker build --platform "linux/$arch" --build-arg "JOBS=$JOBS" --target build \
-                                             -t "veloaa-aasdk-build:$arch" .)
+  if [ -n "$again" ] || ! docker image inspect "veloaa-aasdk-build:$arch-$DEBIAN" > /dev/null 2>&1; then
+    (cd "$HERE/docker/aasdk" && docker build --platform "linux/$arch" --build-arg "JOBS=$JOBS" \
+                                             --build-arg "DEBIAN_TAG=$DEBIAN" --target build \
+                                             -t "veloaa-aasdk-build:$arch-$DEBIAN" .)
   fi
 }
 
-image() {   # arch: make veloaa-aarecvd-build:<arch> if it is missing
+image() {   # arch: make veloaa-aarecvd-build:<arch>-<debian> if it is missing
   local arch=$1
   aasdk_image "$arch"
-  docker image inspect "veloaa-aarecvd-build:$arch" > /dev/null 2>&1 ||
-    (cd "$HERE" && docker build --platform "linux/$arch" --build-arg "ARCH=$arch" -t "veloaa-aarecvd-build:$arch" \
+  docker image inspect "veloaa-aarecvd-build:$arch-$DEBIAN" > /dev/null 2>&1 ||
+    (cd "$HERE" && docker build --platform "linux/$arch" --build-arg "TAG=$arch-$DEBIAN" \
+                                -t "veloaa-aarecvd-build:$arch-$DEBIAN" \
                                 -f docker/Dockerfile.build docker)   # relative paths: Docker on Windows can't read /c/...
 }
 
 build() {   # arch static
-  local arch=$1 static=$2
+  local arch=$1 static=$2 b=/work/aarecvd/out/build-$1-$DEBIAN
   image "$arch"
-  docker run --rm --platform "linux/$arch" -v "$PI:/work" "veloaa-aarecvd-build:$arch" bash -c "
+  docker run --rm --platform "linux/$arch" -v "$PI:/work" "veloaa-aarecvd-build:$arch-$DEBIAN" bash -c "
     set -e
-    cmake -S /work/aarecvd -B /work/aarecvd/out/build-$arch -G Ninja -DCMAKE_BUILD_TYPE=Release \
-          -DAARECVD_STATIC=$static > /dev/null
-    cmake --build /work/aarecvd/out/build-$arch --parallel $JOBS
-    cp /work/aarecvd/out/build-$arch/aarecvd /work/aarecvd/out/aarecvd-$arch
+    cmake -S /work/aarecvd -B $b -G Ninja -DCMAKE_BUILD_TYPE=Release -DAARECVD_STATIC=$static > /dev/null
+    cmake --build $b --parallel $JOBS
+    cp $b/aarecvd /work/aarecvd/out/aarecvd-$arch
     echo; file /work/aarecvd/out/aarecvd-$arch; ls -l /work/aarecvd/out/aarecvd-$arch
     echo needs:; readelf -d /work/aarecvd/out/aarecvd-$arch | awk '/NEEDED/{print \"   \", \$5}'"
+  [ "$static" = ON ] && glibc_check "$arch"
+  return 0
+}
+
+# The Pi binary must not need a newer glibc than GLIBC_MAX, or it fails to start on that Raspberry Pi OS
+# ("GLIBC_2.38 not found"). Building on a newer Debian than bookworm is how that would happen.
+glibc_check() {   # arch
+  local arch=$1 g
+  g=$(docker run --rm --platform "linux/$arch" -v "$PI:/work" "veloaa-aarecvd-build:$arch-$DEBIAN" \
+        sh -c "objdump -T /work/aarecvd/out/aarecvd-$arch | grep -o 'GLIBC_[0-9.]*' | sort -Vu | tail -1")
+  echo "newest glibc needed: $g (at most GLIBC_$GLIBC_MAX)"
+  if [ "$(printf '%s\n' "$g" "GLIBC_$GLIBC_MAX" | sort -V | tail -1)" != "GLIBC_$GLIBC_MAX" ]; then
+    echo "aarecvd-$arch needs $g, newer than GLIBC_$GLIBC_MAX" >&2
+    exit 1
+  fi
 }
 
 run_test() {   # test script
-  docker run --rm --platform linux/amd64 -v "$PI:/work" veloaa-aarecvd-build:amd64 \
+  docker run --rm --platform linux/amd64 -v "$PI:/work" "veloaa-aarecvd-build:amd64-$DEBIAN" \
     python3 "/work/aarecvd/test/$1" /work/aarecvd/out/aarecvd-amd64 ${SELFTEST_ARGS:-}
 }
 
 run_shtest() {
   docker run --rm --platform linux/amd64 -v "$PI:/work" -e VELOAA_AARECVD=/work/aarecvd/out/aarecvd-amd64 \
-    veloaa-aarecvd-build:amd64 sh -c 'cd /work && sh test_aa_ap.sh && sh test_install.sh'
+    "veloaa-aarecvd-build:amd64-$DEBIAN" sh -c 'cd /work && sh test_aa_ap.sh && sh test_install.sh'
 }
 
 [ $# -eq 0 ] && set -- amd64 arm64
@@ -81,7 +101,8 @@ for what in "$@"; do
              run_test aarecvd_bt_selftest.py ;;
     aasdk) for a in amd64 arm64; do
              aasdk_image "$a" again
-             docker image rm "veloaa-aarecvd-build:$a" > /dev/null 2>&1 || true   # rebuilt on top of the new aasdk image
+             # the aarecvd image is made again on top of the new aasdk image
+             docker image rm "veloaa-aarecvd-build:$a-$DEBIAN" > /dev/null 2>&1 || true
              image "$a"
            done ;;
     *) echo "usage: $0 [amd64] [arm64] [test] [bttest] [settingstest] [shtest] [alltest] [aasdk]" >&2; exit 2 ;;
