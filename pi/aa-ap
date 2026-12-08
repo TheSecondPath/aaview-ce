@@ -233,15 +233,23 @@ up() {
     fi
     nmcli dev set uap0 managed yes 2>/dev/null
     sleep 1
+    # nmcli refuses channel 0 ("'0' is not a valid channel", NetworkManager 1.52) and cannot set a channel back to
+    # 0 either. So with no channel to follow, the profile is made afresh without one; the key is kept in $PSKF.
+    CHOPT="802-11-wireless.channel $CH"
+    if [ "$CH" = 0 ]; then
+        CHOPT=
+        nmcli con delete $CON >/dev/null 2>&1
+    fi
     if ! nmcli -t con show | grep -q "^$CON:"; then
+        # $CHOPT unquoted: empty, or the property and a channel number
         nmcli con add type wifi ifname uap0 con-name $CON autoconnect no ssid "$SSID" \
-            802-11-wireless.mode ap 802-11-wireless.band "$BAND" 802-11-wireless.channel "$CH" \
+            802-11-wireless.mode ap 802-11-wireless.band "$BAND" $CHOPT \
             802-11-wireless.powersave 2 \
             ipv4.method shared ipv4.addresses $ADDR/24 ipv6.method disabled \
             wifi-sec.key-mgmt wpa-psk wifi-sec.psk "$PSK" wifi-sec.proto rsn wifi-sec.pairwise ccmp wifi-sec.group ccmp \
             wifi-sec.pmf disable >/dev/null
     else
-        nmcli con modify $CON 802-11-wireless.band "$BAND" 802-11-wireless.channel "$CH" wifi-sec.psk "$PSK" wifi-sec.pmf disable
+        nmcli con modify $CON 802-11-wireless.band "$BAND" $CHOPT wifi-sec.psk "$PSK" wifi-sec.pmf disable
     fi
     firewall
     if ! nmcli con up $CON >/dev/null; then
