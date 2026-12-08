@@ -1,9 +1,11 @@
 # aarecvd - wireless Android Auto receiver for the Veloster head unit, on aasdk (GPLv3).
-# Built inside the veloaa-aarecvd-build:<arch> images, which have aasdk in /opt/aasdk and libsystemd. See build.sh.
+# Built inside the veloaa-aarecvd-build:<arch>-<debian> images, which have aasdk in /opt/aasdk and libsystemd. See
+# build.sh.
 #
-# With AARECVD_STATIC=ON everything but glibc is linked in: aasdk, aap_protobuf, protobuf, OpenSSL, zlib/zstd,
-# libsystemd (sd-bus, for --bt-only), libcap, libstdc++ and libgcc. glibc can stay dynamic because the Pi runs the
-# same Debian 13 as the build image. libsystemd is LGPL-2.1+, which may be linked into this GPLv3 program.
+# With AARECVD_STATIC=ON everything but glibc and libsystemd is linked in: aasdk, aap_protobuf, protobuf, OpenSSL,
+# zlib/zstd, libcap, libstdc++ and libgcc. glibc and libsystemd (sd-bus, for --bt-only; libsystemd.so.0 is part of
+# systemd, so every Raspberry Pi OS has it) stay dynamic. The image is bookworm, whose libsystemd-dev has no static
+# library, and the binary then needs nothing newer than bookworm has, so it runs on bookworm and trixie.
 cmake_minimum_required(VERSION 3.16)
 project(aarecvd CXX)
 
@@ -16,7 +18,7 @@ if(POLICY CMP0167)
   cmake_policy(SET CMP0167 NEW)   # Debian's BoostConfig.cmake
 endif()
 
-option(AARECVD_STATIC "link everything but glibc statically" OFF)
+option(AARECVD_STATIC "link everything but glibc and libsystemd statically" OFF)
 
 find_package(Threads REQUIRED)
 file(GLOB_RECURSE AARECVD_SOURCES CONFIGURE_DEPENDS ${CMAKE_CURRENT_SOURCE_DIR}/src/*.cpp)
@@ -31,7 +33,7 @@ if(AARECVD_STATIC)
   target_include_directories(aarecvd PRIVATE ${AASDK_INCLUDE_DIR} ${Boost_INCLUDE_DIRS})
   target_link_libraries(aarecvd PRIVATE
     -Wl,--start-group ${AASDK_STATIC_LIB} ${AAP_PROTOBUF_STATIC_LIB} -Wl,--end-group
-    -Wl,-Bstatic -lprotobuf -lssl -lcrypto -lz -lzstd -lsystemd -lcap -Wl,-Bdynamic
+    -Wl,-Bstatic -lprotobuf -lssl -lcrypto -lz -lzstd -lcap -Wl,-Bdynamic -lsystemd
     -static-libstdc++ -static-libgcc -Wl,--gc-sections -Wl,--as-needed
     Threads::Threads ${CMAKE_DL_LIBS})
   target_link_options(aarecvd PRIVATE -s)

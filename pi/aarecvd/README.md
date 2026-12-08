@@ -40,13 +40,13 @@ aarecvd --/run/veloaa/aarecv.sock--> aarecvd --bt-only   "session up" / "session
 ## Build
 
 You need Docker and, the first time, network access. `build.sh` creates two images per architecture if they are
-missing:
+missing (`<debian>` is `bookworm` unless `DEBIAN=` says otherwise):
 
-- `veloaa-aasdk-build:<arch>` from `docker/aasdk/Dockerfile`: aasdk, fetched at commit
-  `9bf6adf933665dee26532201719fac14a047ccf1` and built from Debian 13 packages into `/opt/aasdk`. aasdk's unit
-  tests run during the build, and a failure stops it. The aasdk source is not kept in this repo.
-- `veloaa-aarecvd-build:<arch>` from `docker/Dockerfile.build`, on top of the first: libsystemd, plus Python with
-  D-Bus for the desk tests.
+- `veloaa-aasdk-build:<arch>-<debian>` from `docker/aasdk/Dockerfile`: aasdk, fetched at commit
+  `9bf6adf933665dee26532201719fac14a047ccf1` and built from Debian 12 (bookworm) packages into `/opt/aasdk`.
+  aasdk's unit tests run during the build, and a failure stops it. The aasdk source is not kept in this repo.
+- `veloaa-aarecvd-build:<arch>-<debian>` from `docker/Dockerfile.build`, on top of the first: libsystemd, plus
+  Python with D-Bus for the desk tests.
 
 `./build.sh aasdk` rebuilds both images for amd64 and arm64. From scratch, amd64 takes about 5 minutes and arm64
 (under qemu) about an hour and a half.
@@ -56,8 +56,9 @@ missing:
 ./build.sh arm64      # only the Pi binary
 ```
 
-The arm64 binary links aasdk, protobuf, OpenSSL, zlib/zstd, libsystemd and libstdc++ statically and needs only
-glibc. Its build runs under qemu and takes several minutes. `out/` is not in git.
+The arm64 binary links aasdk, protobuf, OpenSSL, zlib/zstd, libcap and libstdc++ statically and needs only glibc
+and libsystemd, which every Raspberry Pi OS has. It needs no newer glibc than bookworm's 2.36 (`build.sh` checks),
+so it runs on Raspberry Pi OS bookworm and trixie. Its build runs under qemu and takes several minutes. `out/` is not in git.
 
 ## Desk tests
 

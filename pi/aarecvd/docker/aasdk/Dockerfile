@@ -1,14 +1,15 @@
 # syntax=docker/dockerfile:1
 #
-# The aasdk that aarecvd is built on: opencardev/aasdk at commit 9bf6adf (branch newdev), built for Debian 13
-# trixie from Debian's own packages. The source is fetched at that exact commit when the image is made and is not
-# kept in this repo. Nothing else is downloaded at configure or build time; googletest comes from Debian's
+# The aasdk that aarecvd is built on: opencardev/aasdk at commit 9bf6adf (branch newdev), built for Debian 12
+# bookworm from Debian's own packages. The Pi binary then needs no glibc newer than bookworm's (2.36), so the same
+# aarecvd runs on Raspberry Pi OS bookworm and trixie. The source is fetched at that exact commit when the image is
+# made and is not kept in this repo. Nothing else is downloaded at configure or build time; googletest comes from Debian's
 # `googletest` package instead of CMake's FetchContent.
 #
 # pi/aarecvd/build.sh makes this image when it is missing, and "./build.sh aasdk" makes it again. By hand, from
 # this folder:
-#   docker build --platform linux/arm64 --target build -t veloaa-aasdk-build:arm64 .
-#   docker build --platform linux/amd64 --target build -t veloaa-aasdk-build:amd64 .
+#   docker build --platform linux/arm64 --target build -t veloaa-aasdk-build:arm64-bookworm .
+#   docker build --platform linux/amd64 --target build -t veloaa-aasdk-build:amd64-bookworm .
 # The image has aasdk installed in /opt/aasdk (shared and static libraries, headers, CMake and pkg-config files) and
 # runs aasdk's unit tests while it is made. To get those files out onto the host instead:
 #   docker build --platform linux/arm64 --target export --output type=local,dest=out-arm64 .
@@ -16,8 +17,9 @@
 # aasdk is GPLv3, as aarecvd is. It compiles a head-unit certificate and key into the library (Cryptor.cpp). They
 # come with its source and are not copied into this repo.
 
-ARG DEBIAN_TAG=trixie
+ARG DEBIAN_TAG=bookworm
 FROM debian:${DEBIAN_TAG} AS build
+ARG DEBIAN_TAG
 
 ARG DEBIAN_FRONTEND=noninteractive
 ARG JOBS=12
@@ -110,8 +112,8 @@ RUN set -eux; \
 # container, or onto the Pi; the runtime tarball has only the .so files.
 RUN set -eux; A=$(dpkg --print-architecture); mkdir -p /export; \
     cp -rL /opt/aasdk /export/tree; \
-    tar -C /opt -czf /export/aasdk-dev-trixie-$A.tar.gz --exclude=aasdk/lib/.debug aasdk; \
-    cd /opt && tar -czf /export/aasdk-runtime-trixie-$A.tar.gz aasdk/lib/*.so.*
+    tar -C /opt -czf /export/aasdk-dev-${DEBIAN_TAG}-$A.tar.gz --exclude=aasdk/lib/.debug aasdk; \
+    cd /opt && tar -czf /export/aasdk-runtime-${DEBIAN_TAG}-$A.tar.gz aasdk/lib/*.so.*
 
 ENV PKG_CONFIG_PATH=/opt/aasdk/lib/pkgconfig \
     CMAKE_PREFIX_PATH=/opt/aasdk \

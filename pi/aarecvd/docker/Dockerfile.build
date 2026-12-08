@@ -1,10 +1,10 @@
-# aarecvd's build image: the aasdk build image (veloaa-aasdk-build:<arch>, aasdk in /opt/aasdk, see README.md)
+# aarecvd's build image: the aasdk build image (veloaa-aasdk-build:<arch>-<debian>, aasdk in /opt/aasdk, see README.md)
 # plus what aarecvd itself needs on top of aasdk. The Python, D-Bus and dbus-daemon packages are for the desk
 # tests: test/aarecvd_bt_selftest.py runs a pretend BlueZ on a private bus. build.sh makes the image when it is
 # missing; by hand:
-#   docker build --platform linux/<arch> --build-arg ARCH=<arch> -t veloaa-aarecvd-build:<arch> docker
-ARG ARCH=amd64
-FROM veloaa-aasdk-build:${ARCH}
+#   docker build --platform linux/<arch> --build-arg TAG=<arch>-bookworm -t veloaa-aarecvd-build:<arch>-bookworm docker
+ARG TAG=amd64-bookworm
+FROM veloaa-aasdk-build:${TAG}
 ARG DEBIAN_FRONTEND=noninteractive
 RUN apt-get update && apt-get install -y --no-install-recommends \
         libsystemd-dev libcap-dev \
